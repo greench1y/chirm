@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chirm — прототип</title>
+<style>
+:root{
+  --paper:#e8e3d7; --ink:#1d1b18; --muted:#6f685c; --line:#cfc7b6;
+  --gold:#d2a94f; --gold-hi:#f3d58b; --silk:#efe8d8;
+  --m-drone:#221a36; --m-rhythm:#13281f; --m-recorder:#2c1515;
+  --cable1:#e24b35; --cable2:#f0c22e; --cable3:#3d7be0; --cable4:#f4f1ea; --cable5:#3fae6a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:14px/1.35 ui-sans-serif,-apple-system,"Helvetica Neue",Arial,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+
+/* top bar */
+.bar{position:fixed;inset:0 0 auto 0;height:64px;display:flex;align-items:center;gap:22px;padding:0 20px;
+  background:rgba(232,227,215,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);z-index:20}
+.bar h1{font-size:15px;margin:0;font-weight:650;letter-spacing:.01em;white-space:nowrap}
+.bar h1 small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.ctl{display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.ctl .row{display:flex;align-items:center;gap:8px}
+.sun{width:220px}
+.sunmarks{display:flex;justify-content:space-between;width:220px;font-size:9px;letter-spacing:.04em}
+input[type=range]{accent-color:#b8862a}
+.vol{width:90px}
+.btn{font:inherit;font-size:12px;border:1px solid #bfb6a3;background:#f4f0e6;color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#fff}
+.btn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.spacer{flex:1}
+
+/* stage */
+#stage{position:absolute;inset:64px 0 0 0;overflow:auto;
+  background-image:radial-gradient(#cdc4b1 1px,transparent 1px);background-size:22px 22px}
+#world{position:relative;width:1400px;height:1560px}
+#cables{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;overflow:visible}
+#cables path.hit{pointer-events:stroke;cursor:pointer;stroke:transparent;stroke-width:16;fill:none}
+#cables path.wire{fill:none;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
+#cables path.hit:hover + path.wire{stroke-dasharray:6 5}
+.hint{position:fixed;left:20px;bottom:14px;max-width:760px;font-size:12px;color:var(--muted);z-index:4;pointer-events:none}
+.hint b{color:var(--ink);font-weight:600}
+
+/* brooch = a bird: face on top, its back (mirrored silhouette) below, prototype-only controls at the bottom */
+.brooch{position:absolute;width:220px;z-index:3;color:var(--ink)}
+.b-head{display:flex;align-items:baseline;gap:8px;cursor:grab;padding:0 4px 4px}
+.b-head:active{cursor:grabbing}
+.b-name{font-weight:800;font-size:17px;letter-spacing:-.01em}
+.b-role{font-size:11px;color:var(--muted)}
+.b-id{font-size:10px;opacity:.45}
+.b-x{margin-left:auto;background:none;border:0;color:var(--ink);opacity:.4;font-size:16px;cursor:pointer;padding:0 2px}
+.b-x:hover{opacity:1}
+.led{width:7px;height:7px;border-radius:50%;background:#3a3a3a;box-shadow:0 0 0 1px rgba(0,0,0,.4) inset;display:inline-block}
+.led.sync.on{background:#2fd07a;box-shadow:0 0 6px #2fd07a}
+
+.face,.back{position:relative;width:220px;height:255px}
+.face>svg,.back>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 10px rgba(40,30,10,.22))}
+.face>*:not(svg){position:absolute}
+
+.solar{left:25%;top:38.235%;width:50%;height:42.157%;border-radius:8px;overflow:hidden;background:#0c0c0c;
+  background-image:linear-gradient(90deg,transparent calc(50% - .5px),#3a3a3a calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
+   repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 1px,transparent 1px 11px)}
+.solar .glow{position:absolute;inset:0;background:linear-gradient(120deg,rgba(255,240,200,.45),rgba(120,160,255,.12) 45%,transparent 70%);transition:opacity .3s}
+.solar .shade{position:absolute;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;font-size:22px}
+.solar.shaded .shade{display:flex}
+.solar .pw{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:8px;letter-spacing:.06em;color:#dfe6ff;opacity:.8}
+
+.zone{overflow:hidden;cursor:pointer;touch-action:none;border-radius:6px;--t:0;
+  background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#c99a2e 3px 6px)}
+.zone.h{background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#c99a2e 3px 6px)}
+.zone.w0{left:7.273%;top:44.118%;width:10.909%;height:29.412%}
+.zone.w1{left:81.818%;top:44.118%;width:10.909%;height:29.412%}
+.zone.h{left:29.545%;top:82.745%;width:40.909%;height:10.98%}
+.zone .fill{position:absolute;left:0;right:0;bottom:0;background:rgba(255,248,214,.7);border-top:2px solid #fff6cf}
+.zone.h .fill{top:0;bottom:0;right:auto;left:0;border-top:0;border-right:2px solid #fff6cf}
+.zone.touch{box-shadow:0 0 0 2px rgba(255,236,160,calc(var(--t))),0 0 calc(var(--t) * 18px) rgba(255,220,120,.8)}
+.zone .rest{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed rgba(40,25,0,.7);pointer-events:none}
+.zone.h .rest{top:-2px;bottom:-2px;left:0;right:auto;width:0;height:auto;border-top:0;border-left:2px dashed rgba(40,25,0,.7)}
+
+.eye{width:22px;height:22px;top:27.451%;transform:translate(-50%,-50%);border-radius:50%}
+.eye.L{left:25%} .eye.R{left:75%}
+.led.clk.eye{width:21px;height:21px;background:#4a3a10;box-shadow:0 0 0 1.5px #2a2108 inset;transition:background .05s}
+.led.clk.eye.on{background:#ffd23f;box-shadow:0 0 0 1.5px #2a2108 inset,0 0 12px 3px rgba(255,210,63,.75)}
+.rec{border:1.5px solid #2a0d0a;background:radial-gradient(circle at 40% 35%,#ff6b5a,#c2261c);cursor:pointer;touch-action:none;padding:0;color:transparent}
+.rec.live{box-shadow:0 0 0 3px rgba(255,90,70,.45),0 0 14px #ff3b2a}
+.rec.loop{box-shadow:0 0 0 2.5px #2fd07a}
+
+.feet{position:relative;height:40px;margin-top:-4px}
+.jack{position:absolute;top:0;width:34px;transform:translateX(-50%);text-align:center;font-size:8px;letter-spacing:.12em;color:var(--muted);cursor:crosshair;touch-action:none}
+.jack.in{left:36.364%} .jack.out{left:63.636%}
+.jack .hole{width:24px;height:24px;margin:0 auto 2px;border-radius:50%;background:radial-gradient(circle,#050505 0 35%,#2b2b2b 38%,#111 70%);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+.jack.hot .hole{box-shadow:0 0 0 3px #f3d58b,0 2px 3px rgba(0,0,0,.4)}
+
+.backlbl{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center;margin:2px 0 2px}
+.backin{position:absolute;left:9%;right:9%;top:28%;bottom:3%;display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff8ec}
+.trims{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+.trim{width:24px;height:24px;margin:0 auto;border-radius:3px;cursor:ns-resize;touch-action:none;--a:0deg;position:relative;
+  background:#e7ddc4;box-shadow:0 1px 2px rgba(0,0,0,.45)}
+.trim::before{content:"";position:absolute;inset:3px;border-radius:50%;background:#cfc3a5;box-shadow:0 0 0 1px rgba(0,0,0,.25) inset}
+.trim i{position:absolute;left:50%;top:5px;bottom:5px;width:3px;margin-left:-1.5px;background:#3b382f;border-radius:2px;transform:rotate(var(--a))}
+.tlbl{text-align:center;font-size:8px;margin-top:3px;letter-spacing:.02em;white-space:nowrap}
+.tval{text-align:center;font-size:8px;opacity:.7;height:11px;white-space:nowrap}
+.sw{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.seg{display:flex;border:1px solid rgba(255,248,236,.5);border-radius:4px;overflow:hidden;background:rgba(0,0,0,.18)}
+.seg button{font:inherit;font-size:8px;letter-spacing:.06em;background:none;color:#fff8ec;border:0;padding:3px 6px;cursor:pointer;opacity:.7}
+.seg button.on{background:#fff8ec;color:#1b1a17;opacity:1;font-weight:700}
+.backbot{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:auto}
+.glitch{font:inherit;font-size:8px;letter-spacing:.08em;font-weight:700;color:#3a2a06;cursor:pointer;touch-action:none;width:54px;
+  border:0;border-radius:999px 999px 999px 4px;padding:5px 0;background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#d6a63c 3px 6px);box-shadow:0 0 0 1px rgba(0,0,0,.3) inset}
+.glitch.on{background:#fff0b8;box-shadow:0 0 0 2px #ffe7a3,0 0 14px #ffcf5a;animation:jit .09s infinite}
+.glitch.latch{outline:1.5px dashed #fff0b8;outline-offset:2px}
+@keyframes jit{50%{transform:translate(.6px,-.4px)}}
+.piezo{width:44px;height:44px;border-radius:6px;background:#1d1d1d;box-shadow:0 1px 2px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;transition:transform .04s}
+.piezo span{font-size:7px;letter-spacing:.1em;color:#bdbdbd;font-weight:700}
+.piezo.muted{opacity:.35}
+.batt{width:54px;height:16px;border-radius:8px;background:rgba(0,0,0,.3);overflow:hidden;position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset}
+.batt i{display:block;height:100%;background:#9be37c;width:50%}
+.batt::after{content:"ML2032";position:absolute;inset:0;font-size:7px;letter-spacing:.08em;color:#14210f;display:flex;align-items:center;justify-content:center;font-weight:700}
+
+.proto{margin-top:8px;background:#f6f2e8;border:1px solid var(--line);border-radius:10px;padding:7px 8px}
+.display{height:46px;border-radius:6px;background:#1e1c19}
+.display canvas{width:100%;height:100%;display:block}
+.zread{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:5px;text-align:center}
+.zlabel{font-size:9px;letter-spacing:.1em;font-weight:700}
+.zval{font-size:9px;color:var(--muted);height:12px;white-space:nowrap;overflow:hidden}
+.ctrls{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:9px;color:var(--muted)}
+.ctrls .seg{border-color:#bfb6a3;background:none;border-radius:999px}
+.ctrls .seg button{color:var(--ink)}
+.ctrls .seg button.on{background:var(--ink);color:#f6f2e8}
+.ic{font:inherit;font-size:12px;background:none;border:1px solid #bfb6a3;color:var(--ink);border-radius:999px;width:26px;height:20px;cursor:pointer;padding:0}
+.ic.on{background:var(--ink);color:#fff}
+
+/* speaker */
+.speaker{position:absolute;width:170px;border-radius:22px;padding:12px 14px;background:#2a2927;color:#eee;z-index:3;
+  box-shadow:0 14px 30px rgba(40,30,10,.28)}
+.speaker .grille{height:120px;border-radius:14px;margin:6px 0 10px;background:#1b1a19;
+  background-image:radial-gradient(#4b4945 1.6px,transparent 1.8px);background-size:9px 9px}
+.speaker .meter{height:5px;background:#444;border-radius:3px;overflow:hidden;margin-bottom:8px}
+.speaker .meter i{display:block;height:100%;width:0;background:#f0c22e}
+.speaker .jack{margin:0}
+
+#overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(232,227,215,.86);cursor:pointer}
+#overlay div{text-align:center}
+#overlay b{display:block;font-size:22px;margin-bottom:6px}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:999px;font-size:12px;z-index:30;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>Chirm<small>Tikk · Wumm · Allo — прототип</small></h1>
+  <button class="btn" id="mute">🔇 Звук выкл</button>
+  <div class="ctl">свет
+    <input id="sun" class="sun" type="range" min="0" max="1" step="0.01" value="0.62">
+    <div class="sunmarks"><span>тьма</span><span>комната</span><span>окно</span><span>солнце</span></div>
+  </div>
+  <div class="ctl">пьезо (комната)<input id="volRoom" class="vol" type="range" min="0" max="1" step="0.01" value="0.75"></div>
+  <div class="ctl">колонка<input id="volSpk" class="vol" type="range" min="0" max="1" step="0.01" value="0.55"></div>
+  <div class="spacer"></div>
+  <button class="btn" data-add="drone">+ Дрон</button>
+  <button class="btn" data-add="rhythm">+ Ритм</button>
+  <button class="btn" data-add="recorder">+ Рекордер</button>
+  <button class="btn" id="reset">Сброс</button>
+</div>
+
+<div id="stage"><div id="world"><svg id="cables"></svg></div></div>
+<div id="overlay"><div><b>Нажмите, чтобы запустить</b><span class="mono" style="color:#6f685c;font-size:12px">звук выключен — включите кнопкой «Звук» вверху</span></div></div>
+<div id="toast"></div>
+
+<!-- ===================== AUDIO WORKLET ===================== -->
+<script type="text/worklet" id="wk">
+const SR = sampleRate;
+const TAU = Math.PI * 2;
+
+function mkBQ(){ return {b0:1,b1:0,b2:0,a1:0,a2:0,z1:0,z2:0}; }
+function setBQ(s, type, f, Q, db){
+  f = Math.max(10, Math.min(f, SR * 0.45));
+  const w = TAU * f / SR, cs = Math.cos(w), sn = Math.sin(w), al = sn / (2 * Q);
+  let b0, b1, b2, a0, a1, a2;
+  if (type === 'bp'){ b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+  else if (type === 'hp'){ b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = (1 + cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+  else if (type === 'lp'){ b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = (1 - cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+  else { const A = Math.pow(10, db / 40); b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
+  s.b0 = b0 / a0; s.b1 = b1 / a0; s.b2 = b2 / a0; s.a1 = a1 / a0; s.a2 = a2 / a0;
+  return s;
+}
+function bq(s, x){ const y = s.b0 * x + s.z1; s.z1 = s.b1 * x - s.a1 * y + s.z2; s.z2 = s.b2 * x - s.a2 * y; return y; }
+function blep(t, dt){
+  if (t < dt){ t /= dt; return t + t - t * t - 1; }
+  if (t > 1 - dt){ t = (t - 1) / dt; return t * t + t + t + 1; }
+  return 0;
+}
+function sq(ph, dt){ let v = ph < 0.5 ? 1 : -1; v += blep(ph, dt); v -= blep((ph + 0.5) % 1, dt); return v; }
+
+/* Sync receiver: PO-style 2 PPQN pulses -> ticks at r ticks per pulse */
+class SyncRx {
+  constructor(){ this.t = 0; this.last = -1e9; this.period = SR * 0.25; this.phase = 0; this.sub = 0; this.count = 0; }
+  step(pulse, r){
+    this.t++;
+    if (pulse){
+      const p = this.t - this.last;
+      if (p > 32 && p < SR * 4) this.period = p;
+      this.last = this.t; this.phase = 0; this.sub = 1; this.count++;
+      if (r >= 1) return true;
+      return (this.count % Math.round(1 / r)) === 0;
+    }
+    this.phase++;
+    if (r > 1 && this.sub < r && this.phase >= this.sub * this.period / r){ this.sub++; return true; }
+    return false;
+  }
+  get locked(){ return (this.t - this.last) < Math.max(SR * 1.5, this.period * 2.5); }
+}
+
+/* ---------- DRONE: CMOS-like (40106) — breathing LFO, main voice, chaos osc ----------
+   A = [breath rate Hz, base pitch Hz, chaos 0..1]   B = [breath depth 0..1, octave shift, unused]
+   Values arrive in real units from the UI (rest trimmer + finger conductance). */
+class Drone {
+  constructor(){
+    this.A = [0.5, 400, 0]; this.B = [0.1, 0, 0];
+    this.p1 = 0; this.p2 = 0; this.p3 = 0; this.o1 = 1; this.lp = 0; this.lp2 = 0;
+    this.rx = new SyncRx(); this.outPulse = 0;
+  }
+  process(inA, inS, mic, c){
+    this.outPulse = 0;
+    const t = this.rx.step(inS > 0.5, 1);
+    const locked = this.rx.locked;
+    if (t && locked) this.p3 = 0;                          // sync pulse restarts the breath
+    let f0 = this.A[1] * Math.pow(2, this.B[1]);
+    if (c.pure) f0 *= 0.8 + 0.2 * c.powerS; else f0 *= 0.97 + 0.03 * Math.min(1, c.light);
+    const rate = Math.max(0.01, this.A[0]);
+    const prev = this.p3;
+    this.p3 = (this.p3 + rate / SR) % 1;
+    // no incoming sync → this drone leads: one pulse on OUT at the start of every breath
+    if (!locked && this.p3 < prev && c.powerS > 0.04) this.outPulse = 1;
+    const lfo = Math.sin(TAU * this.p3);
+    const chaos = this.A[2];
+    // chaos oscillator (40106 #2), itself nudged by the main voice when chaos is high
+    const f2 = f0 * 0.731 * (1 + chaos * 0.45 * this.o1);
+    const dt2 = Math.min(0.45, f2 / SR); this.p2 = (this.p2 + dt2) % 1; const o2 = sq(this.p2, dt2);
+    // main voice: breath bends it, finger on ХАОС injects the chaos osc into its timing node
+    const fm = 1 + this.B[0] * lfo + chaos * 0.95 * o2 + c.gxS * (0.45 * c.hum + 0.9 * c.crk);
+    const f1 = f0 * Math.max(0.03, fm);
+    const dt1 = Math.min(0.45, f1 / SR); this.p1 = (this.p1 + dt1) % 1; const o1 = sq(this.p1, dt1);
+    this.o1 = o1;
+    const x = 0.55 * o1 + 0.25 * chaos * o1 * o2;
+    const k = 0.2 + 0.5 * Math.min(1, c.light);
+    this.lp += (x - this.lp) * k;
+    return this.lp * 0.42;
+  }
+}
+
+/* ---------- RHYTHM: clicking stream on a 16-bit loop (2× CD4015) with XOR mutation (CD4070) ----------
+   A = [steps/s, click tone Hz, mutation probability]   B = [pitch spread (octaves), loop length 4/8/16, unused]
+   Each step reads a window of the register: bit0 = sounds/silent, bits1..3 = pitch (0..7), bit4 = tick / ping.
+   Sync: 1 pulse = 1 step. Without sync input it leads and sends a pulse on every step. */
+class Rhythm {
+  constructor(){
+    this.A = [6, 1000, 0]; this.B = [1, 16, 0];
+    this.reg = []; for (let i = 0; i < 16; i++) this.reg.push(Math.random() < 0.5 ? 1 : 0);
+    this.reg[0] = 1;
+    this.ph = 0.999; this.voices = []; this.rx = new SyncRx(); this.outPulse = 0; this.master = true;
+    this.hitAge = 1e9; this.steps = 0; this.stepPos = -1; this.loopAge = 1e9; this.pingAge = 1e9;
+  }
+  len(){ const L = Math.round(this.B[1]); return L <= 5 ? 4 : L <= 11 ? 8 : 16; }
+  advance(c){
+    const L = this.len(), r = this.reg;
+    const flip = (this.A[2] > 0.005 && Math.random() < this.A[2] * 0.9) ? 1 : 0;   // finger → XOR noise
+    const fb = r[L - 1] ^ flip;
+    for (let i = 15; i > 0; i--) r[i] = r[i - 1];
+    r[0] = fb;
+    this.steps++;
+    this.stepPos = (this.stepPos + 1) % L;              // loop counter (CD4520 in hardware)
+    if (this.stepPos === 0) this.loopAge = 0;
+    if (r[0]) this.trigger(c, (r[1] << 2) | (r[2] << 1) | r[3], r[4]);
+  }
+  trigger(c, idx, long){
+    let f = this.A[1] * Math.pow(2, (idx / 7 - 0.5) * this.B[0]);
+    if (c.pure) f *= 0.8 + 0.2 * c.powerS;
+    const kal = this.B[2] > 0.5;                          // jumper: dry mechanical (default) / kalimba
+    const v = {long, kal, f, ph: 0, ph2: 0, t: 0, env: 1, bp: null};
+    if (!long){ v.bp = setBQ(mkBQ(), 'bp', f * 1.5, kal ? 4 : 6); v.dec = Math.exp(-1 / (SR * (kal ? 0.004 : 0.003))); }
+    else if (kal) v.dec = Math.exp(-1 / (SR * 0.035));
+    else { v.bp = setBQ(mkBQ(), 'hp', f * 0.8, 0.7); v.dec = Math.exp(-1 / (SR * 0.009)); }
+    if (this.voices.length >= 6) this.voices.shift();
+    this.voices.push(v); this.hitAge = 0;
+    if (long) this.pingAge = 0;
+  }
+  process(inA, inS, mic, c){
+    this.outPulse = 0; this.hitAge++; this.loopAge++; this.pingAge++;
+    const t = this.rx.step(inS > 0.5, 1);
+    let tick = false;
+    if (this.rx.locked){ this.master = false; tick = t; }
+    else {
+      this.master = true;
+      if (c.powerS > 0.04){
+        let rate = this.A[0] * (1 + c.gxS * 0.6 * c.hum);
+        if (c.pure) rate *= 0.55 + 0.45 * c.powerS;
+        this.ph += rate / SR;
+        if (this.ph >= 1){ this.ph -= 1; tick = true; }
+        if (c.gxS > 0.01 && Math.random() < c.gxS * 0.0005) this.trigger(c, Math.floor(Math.random() * 8), Math.random() < 0.5 ? 1 : 0);
+      }
+    }
+    if (tick){ this.advance(c); if (this.master) this.outPulse = 1; }
+    let out = 0;
+    for (let j = this.voices.length - 1; j >= 0; j--){
+      const v = this.voices[j]; let s;
+      if (!v.long) s = bq(v.bp, Math.random() * 2 - 1) * 3 + (v.t === 0 ? 0.8 : 0);   // tick: noise snap
+      else if (v.kal){ v.ph += v.f / SR; s = Math.sin(TAU * v.ph) + (v.t === 0 ? 0.4 : 0); }   // kalimba ping
+      else {                                                  // «цк»: two inharmonic CMOS squares, very short
+        const d1 = Math.min(0.45, v.f / SR), d2 = Math.min(0.45, v.f * 2.76 / SR);
+        v.ph = (v.ph + d1) % 1; v.ph2 = (v.ph2 + d2) % 1;
+        s = bq(v.bp, 0.5 * sq(v.ph, d1) + 0.35 * sq(v.ph2, d2)) + (v.t < 24 ? (Math.random() * 2 - 1) * 0.6 : 0);
+      }
+      out += s * v.env; v.env *= v.dec; v.t++;
+      if (v.env < 0.001) this.voices.splice(j, 1);
+    }
+    return out * 0.45;
+  }
+}
+
+/* ---------- RECORDER: hold-to-record, granular mangling (microGranny-ish) ---------- */
+function synthDefault(buf){
+  const syl = [[0.26,150,190,700,1200,0.06],[0.2,190,170,400,2200,0],[0.1,0,0,0,0,0],
+               [0.34,210,120,300,800,0.05],[0.28,160,240,650,1700,0],[0.24,240,140,280,2400,0.05],[0.12,0,0,0,0,0]];
+  let p = 0, ph = 0;
+  const f1 = mkBQ(), f2 = mkBQ(), nb = setBQ(mkBQ(), 'bp', 4500, 1.5);
+  for (const s of syl){
+    const n = Math.floor(s[0] * SR);
+    setBQ(f1, 'bp', s[3] || 500, 6); setBQ(f2, 'bp', s[4] || 1500, 8);
+    for (let i = 0; i < n && p < buf.length; i++, p++){
+      const u = i / n; let x = 0;
+      if (s[1] > 0){
+        const f0 = s[1] + (s[2] - s[1]) * u; ph += f0 / SR; let g = 0; if (ph >= 1){ ph -= 1; g = 1; }
+        const env = Math.min(1, u * 12) * Math.min(1, (1 - u) * 6);
+        x = (bq(f1, g) + bq(f2, g) * 0.6) * env;
+        if (s[5] > 0 && u < 0.18) x += bq(nb, Math.random() * 2 - 1) * 0.15 * (1 - u / 0.18);
+      }
+      buf[p] = x;
+    }
+  }
+  let m = 1e-6; for (let i = 0; i < p; i++) m = Math.max(m, Math.abs(buf[i]));
+  for (let i = 0; i < p; i++) buf[i] *= 0.8 / m;
+  return p;
+}
+class Recorder {
+  constructor(){
+    // A = [grain/stutter 0..1, playback rate ×, movement 0..1]   B = [crush 0..1, unused, unused]
+    this.A = [0.05, 1, 0]; this.B = [0.15, 0, 0]; this.loopAge = 1e9;
+    this.buf = new Float32Array(Math.floor(SR * 4)); this.len = synthDefault(this.buf);
+    this.recording = false; this.w = 0; this.src = 'mic';
+    this.pos = 0; this.grains = []; this.gt = 0; this.loop = null; this.holdPos = 0; this.rep = 0;
+    this.dc = 0; this.held = 0; this.waveReady = true; this.rs = 0; this.re = this.len;
+    this.rx = new SyncRx(); this.outPulse = 0; this.touchC = false; this.inLvl = 0;
+  }
+  setRec(on){
+    if (on){ this.recording = true; this.w = 0; this.loop = null; this.grains.length = 0; }
+    else if (this.recording){ this.recording = false; if (this.w > SR * 0.05) this.len = this.w; this.pos = 0; this.waveReady = true; }
+  }
+  toggleLoop(){
+    if (this.loop){ this.loop = null; return; }
+    const ll = Math.floor(this.rx.locked ? this.rx.period * 2 : SR * 0.3);
+    let s = Math.floor(this.pos), e = Math.min(this.len, s + ll);
+    if (e - s < ll * 0.5){ s = Math.max(0, this.len - ll); e = this.len; }
+    this.loop = [s, e];
+  }
+  randomize(){
+    this.A = [Math.random(), 0.3 + Math.random() * 0.5, Math.random()];
+    this.B = [Math.random() * 0.7, Math.random() < 0.5 ? 0 : Math.random() * 0.6, 0.15 + Math.random() * 0.85];
+  }
+  region(){ return this.loop || [0, this.len]; }
+  read(p){
+    const L = this.len; p = ((p % L) + L) % L;
+    const i = Math.floor(p), f = p - i; const a = this.buf[i], b = this.buf[(i + 1) % L];
+    return a + (b - a) * f;
+  }
+  process(inA, inS, mic, c){
+    this.outPulse = 0; this.loopAge++;
+    const t = this.rx.step(inS > 0.5, 1);
+    if (this.recording){
+      const x = this.src === 'mic' ? mic : inA;
+      this.inLvl = Math.max(this.inLvl * 0.9995, Math.abs(x));
+      if (this.w < this.buf.length) this.buf[this.w++] = x; else this.setRec(false);
+      return 0;
+    }
+    if (this.len < 256) return 0;
+    const reg = this.region(); const rs = reg[0], re = reg[1], rl = Math.max(1, re - rs);
+    this.rs = rs; this.re = re;
+    const cc = this.A[2]; let sp;
+    if (cc < 0.25) sp = 1 - (cc / 0.25) * 0.75;
+    else if (cc < 0.45) sp = 0.25 * (1 - (cc - 0.25) / 0.2);
+    else if (cc < 0.55) sp = 0;
+    else sp = -((cc - 0.55) / 0.45) * 1.5;
+    this.pos += sp;
+    if (c.gxS > 0.01 && Math.random() < c.gxS * 0.0004) this.pos = rs + Math.random() * rl;   // glitch: playhead jumps
+    if (this.pos >= re || this.pos < rs){
+      this.pos = rs + ((((this.pos - rs) % rl) + rl) % rl);
+      this.loopAge = 0;                                     // a full pass through the recording
+      if (!this.rx.locked && c.powerS > 0.04) this.outPulse = 1;   // no sync in → lead: pulse per pass
+    }
+    let rate = this.A[1];
+    if (c.pure) rate *= 0.85 + 0.15 * Math.min(1, c.light);
+    const a = this.A[0]; let size, interval, stut = false;
+    if (a < 0.5){ size = SR * (0.25 - (a / 0.5) * 0.21); interval = size * 0.5; }
+    else { stut = true; const u = (a - 0.5) / 0.5; size = SR * 0.04 * Math.pow(0.1, u); interval = size; }
+    const locked = this.rx.locked;
+    if (!locked && this.rep > 1e6) this.rep = 0;
+    if (stut && t && locked){ this.holdPos = this.pos; this.gt = 0; this.rep = 1e9; }
+    this.gt -= 1;
+    if (this.gt <= 0){
+      let st = this.pos;
+      if (stut){
+        if (this.rep <= 0){ this.holdPos = this.pos; this.rep = Math.max(1, Math.round(SR * 0.12 / interval)); }
+        if (!locked) this.rep--;
+        st = this.holdPos;
+      }
+      if (this.grains.length < 8) this.grains.push({p: st, i: 0, n: Math.max(16, size), dir: sp < 0 ? -1 : 1});
+      this.gt += interval;
+    }
+    let s = 0;
+    for (let g = this.grains.length - 1; g >= 0; g--){
+      const G = this.grains[g];
+      const w = 0.5 - 0.5 * Math.cos(TAU * G.i / G.n);
+      s += this.read(G.p) * w; G.p += rate * G.dir; G.i++;
+      if (G.i >= G.n) this.grains.splice(g, 1);
+    }
+    const cr = this.B[0];                                   // R3 хруст: sample-rate + bit reduction
+    let D = 1 + Math.floor(cr * cr * 12);
+    if (c.pure) D += Math.floor((1 - Math.min(1, c.light)) * 5);
+    const bits = 8 - cr * 4; const q = Math.pow(2, bits - 1);
+    if (++this.dc >= D){ this.dc = 0; this.held = Math.round(s * q) / q; }
+    return this.held * 0.9;
+  }
+  peaks(n){
+    const out = new Array(n).fill(0); const L = this.len;
+    for (let i = 0; i < L; i++){ const k = Math.floor(i / L * n); const v = Math.abs(this.buf[i]); if (v > out[k]) out[k] = v; }
+    return out;
+  }
+}
+
+/* ---------- RACK: chain routing, PO-style sync, piezo / speaker outputs ---------- */
+class Rack extends AudioWorkletProcessor {
+  constructor(){
+    super();
+    this.nodes = new Map(); this.order = []; this.cables = [];
+    this.roomVol = 0.75; this.spkVol = 0.55; this.bc = 0; this.spkLvl = 0; this.hph = 0; this.humAmp = 1;
+    this.port.onmessage = e => this.msg(e.data);
+  }
+  msg(m){
+    const n = this.nodes.get(m.id);
+    switch (m.t){
+      case 'add': {
+        const eng = m.type === 'drone' ? new Drone() : m.type === 'rhythm' ? new Rhythm() : new Recorder();
+        eng.At = eng.A.slice(); eng.Bt = eng.B.slice();
+        this.nodes.set(m.id, {id: m.id, type: m.type, eng, power: 1, powerS: 0, light: 1, pure: false, pan: 0,
+          outA: 0, outS: 0, up: null, toSpk: false, gl: 0.7, gr: 0.7, sq: 0, lvl: 0,
+          hp: setBQ(mkBQ(), 'hp', 650, 0.7), pk: setBQ(mkBQ(), 'pk', 3300, 1.2, 9),
+          scope: new Float32Array(128), si: 0, gx: 0, gxS: 0, crk: 0, hum: 0});
+        this.rebuild(); break;
+      }
+      case 'remove': this.nodes.delete(m.id); this.rebuild(); break;
+      case 'cables': this.cables = m.list; this.rebuild(); break;
+      case 'zone': if (n) n.eng[m.set + 't'][m.i] = m.v; break;
+      case 'env': if (n){ n.power = m.power; n.light = m.light; n.pure = m.pure; n.pan = m.pan; } break;
+      case 'rec': if (n && n.eng.setRec) n.eng.setRec(m.on); break;
+      case 'src': if (n) n.eng.src = m.src; break;
+      case 'loop': if (n && n.eng.toggleLoop) n.eng.toggleLoop(); break;
+      case 'vol': this.roomVol = m.room; this.spkVol = m.spk; break;
+      case 'glitch': if (n) n.gx = m.v; break;
+    }
+  }
+  rebuild(){
+    for (const n of this.nodes.values()){ n.up = null; n.toSpk = false; }
+    for (const c of this.cables){
+      const a = this.nodes.get(c.from); if (!a) continue;
+      if (c.to === 'speaker') a.toSpk = true;
+      else { const b = this.nodes.get(c.to); if (b) b.up = a; }
+    }
+    const depth = n => { let d = 0, x = n; while (x.up && d < 32){ x = x.up; d++; } return d; };
+    this.order = Array.from(this.nodes.values()).sort((a, b) => depth(a) - depth(b));
+  }
+  process(inputs, outputs){
+    const out = outputs[0]; const L = out[0], R = out[1] || out[0];
+    const inp = inputs[0] && inputs[0][0];
+    const nf = L.length, ord = this.order, no = ord.length;
+    for (let k = 0; k < no; k++){ const n = ord[k]; const a = (n.pan + 1) * Math.PI / 4; n.gl = Math.cos(a); n.gr = Math.sin(a); n.sq = 0; }
+    let spkSq = 0;
+    for (let i = 0; i < nf; i++){
+      const mic = inp ? inp[i] : 0;
+      // mains hum picked up through the body (50 Hz, buzzy harmonics, wobbling level)
+      this.hph = (this.hph + 50 / SR) % 1;
+      this.humAmp += ((0.6 + Math.random() * 0.8) - this.humAmp) * 0.0005;
+      const ph = TAU * this.hph;
+      const hum = this.humAmp * (0.55 * Math.sin(ph) + 0.3 * Math.sin(3 * ph) + 0.2 * Math.sin(5 * ph) + 0.12 * (this.hph < 0.5 ? 1 : -1));
+      let rl = 0, rr = 0, spk = 0;
+      for (let k = 0; k < no; k++){
+        const n = ord[k];
+        const inA = n.up ? n.up.outA : 0, inS = n.up ? n.up.outS : 0;
+        n.powerS += (n.power - n.powerS) * 0.0004;
+        const E = n.eng, EA = E.A, EB = E.B, TA = E.At, TB = E.Bt;
+        for (let j = 0; j < 3; j++){ EA[j] += (TA[j] - EA[j]) * 0.0015; EB[j] += (TB[j] - EB[j]) * 0.0015; }
+        n.gxS += (n.gx - n.gxS) * 0.002;
+        n.hum = hum;
+        if (n.gxS > 0.005 && Math.random() < n.gxS * 0.004) n.crk = Math.random() * 2 - 1;
+        n.crk *= 0.93;
+        let v = n.eng.process(inA, inS, mic, n);
+        v += n.gxS * (0.14 * hum + 0.4 * n.crk);
+        v *= Math.min(1, n.powerS * 1.3);
+        n.outA = inA * 0.85 + v;
+        n.outS = n.eng.outPulse ? 1 : inS;
+        n.sq += v * v; n.scope[n.si] = v; n.si = (n.si + 1) & 127;
+        if (n.toSpk) spk += n.outA;
+        else { let y = bq(n.pk, bq(n.hp, v)); y = Math.tanh(y * 2.2) * 0.32; rl += y * n.gl; rr += y * n.gr; }
+      }
+      spk = Math.tanh(spk * 0.8); spkSq += spk * spk;
+      const s = spk * this.spkVol;
+      L[i] = Math.tanh(rl * this.roomVol + s); R[i] = Math.tanh(rr * this.roomVol + s);
+    }
+    this.spkLvl = Math.max(this.spkLvl * 0.85, Math.sqrt(spkSq / nf));
+    for (let k = 0; k < no; k++){ const n = ord[k]; n.lvl = Math.max(n.lvl * 0.82, Math.sqrt(n.sq / nf)); }
+    if (++this.bc >= 12){
+      this.bc = 0;
+      const data = [];
+      for (let k = 0; k < no; k++){
+        const n = ord[k], e = n.eng;
+        const sc = new Array(128); for (let j = 0; j < 128; j++) sc[j] = n.scope[(n.si + j) & 127];
+        const d = {id: n.id, lvl: n.lvl, synced: e.rx.locked, sc, toSpk: n.toSpk, power: n.powerS};
+        if (n.type === 'drone'){ d.master = !e.rx.locked; d.beat = e.p3 < 0.12; }
+        if (n.type === 'rhythm'){ d.master = e.master; d.L = e.len(); d.reg = e.reg.slice(); d.hit = e.loopAge < SR * 0.09; d.hitPing = e.pingAge < SR * 0.06; d.steps = e.steps; }
+        if (n.type === 'recorder'){
+          d.pos = e.pos; d.len = e.len; d.rs = e.rs; d.re = e.re; d.rec = e.recording; d.w = e.w; d.max = e.buf.length; d.loop = !!e.loop; d.inLvl = e.inLvl; d.hit = e.loopAge < SR * 0.09; d.master = !e.rx.locked;
+          if (e.waveReady){ e.waveReady = false; this.port.postMessage({t: 'wave', id: n.id, peaks: e.peaks(160), len: e.len}); }
+        }
+        data.push(d);
+      }
+      this.port.postMessage({t: 'meters', data, spk: this.spkLvl});
+    }
+    return true;
+  }
+}
+registerProcessor('rack', Rack);
+</script>
+
+<!-- ===================== UI ===================== -->
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const world = $('#world'), svg = $('#cables'), stage = $('#stage');
+
+const TYPES = {
+  // A/B = rest values (back trimmers). dir: +1 touch pushes toward max, -1 toward min.
+  // drone: trimmers are R1 дыхание / R2 высота / R3 глубина; no A/B preset, an octave switch instead
+  drone:    {name: 'Wumm', role: 'дрон',     labels: {A: ['ЧАСТО', 'ПИТЧ', 'ХАОС'],     B: ['', '', '']},                     A: [0.35, 0.43, 0.3], B: [0, 0, 0], dir: {A: [1, 1, 1], B: [1, 1, 1]}, pure: true,
+              trims: {A: ['R1 дыхание', 'R2 высота', 'R3 глубина'], B: ['', '', '']}},
+  // rhythm: trimmers R1 темп / R2 тон / R3 разброс; loop-length switch 4/8/16 instead of A/B
+  rhythm:   {name: 'Tikk', role: 'ритм',     labels: {A: ['ЧАСТО', 'ПИТЧ', 'РИСУНОК'],  B: ['', '', '']},                     A: [0.674, 0.523, 0.167], B: [0, 0, 0], dir: {A: [1, 1, 1], B: [1, 1, 1]}, pure: true,
+              trims: {A: ['R1 темп', 'R2 тон', 'R3 разброс'], B: ['', '', '']}},
+  // recorder: trimmers R1 зерно / R2 скорость / R3 хруст; MIC/IN source switch instead of A/B
+  recorder: {name: 'Allo', role: 'рекордер', labels: {A: ['ЧАСТО', 'ПИТЧ', 'ДВИЖ.'],    B: ['', '', '']},                     A: [0.1, 0.667, 0.15], B: [0, 0, 0], dir: {A: [1, 1, 1], B: [1, 1, 1]}, pure: false,
+              trims: {A: ['R1 зерно', 'R2 скорость', 'R3 хруст'], B: ['', '', '']}},
+};
+// Drone physics of a resistive touch: the finger is a conductance in parallel with the timing resistor,
+// so it ADDS frequency (Hz), not a ratio — low base pitches bend further than high ones.
+function droneParams(R, T, oct){
+  const rateBase = 0.1 * Math.pow(2, R[0] * 6.6);            // 0.1 … ~10 Hz
+  const rate = rateBase + 12 * T[0] + 70 * T[0] ** 3;         // trill → audio-rate growl
+  const pitchBase = 150 * Math.pow(10, R[1]);                 // 150 … 1500 Hz
+  const pitch = pitchBase + 1500 * T[1];
+  const depth = R[2] * 0.35 + 0.1 * T[0];
+  return {A: [rate, pitch, T[2]], B: [depth, oct, 0]};
+}
+// Rhythm: finger adds steps/s and Hz the same way; РИСУНОК = probability of flipping the bit entering the loop.
+function rhythmParams(R, T, len, voice){
+  const rateBase = 0.5 * Math.pow(2, R[0] * 5.32);            // 0.5 … 20 steps/s
+  const rate = rateBase + 25 * T[0] + 60 * T[0] ** 3;         // → buzz when fully pressed
+  const toneBase = 300 * Math.pow(10, R[1]);                  // 300 … 3000 Hz
+  const tone = toneBase + 3000 * T[1];
+  return {A: [rate, tone, T[2]], B: [R[2] * 2, len, voice === 'kal' ? 1 : 0]};   // spread 0 … 2 octaves
+}
+// Recorder: ЧАСТО pushes the grain from its rest texture toward stutter/buzz, ПИТЧ adds playback speed,
+// ДВИЖ. walks the playhead from normal → stretch → freeze → reverse. R3 = crush (bits + sample rate).
+function recorderParams(R, T){
+  const aRest = R[0] * 0.5;                                    // smooth 250 ms … grainy 40 ms
+  const a = aRest + (1 - aRest) * T[0];
+  const rateBase = 0.25 * Math.pow(2, R[1] * 3);              // ×0.25 … ×2
+  const rate = rateBase + 3 * T[1];
+  return {A: [a, rate, T[2]], B: [R[2], 0, 0]};
+}
+const PARAMS = {drone: b => droneParams(b.R.A, b.T, b.oct), rhythm: b => rhythmParams(b.R.A, b.T, b.len, b.voice), recorder: b => recorderParams(b.R.A, b.T)};
+const restParams = b => b.type === 'drone' ? droneParams(b.R.A, [0, 0, 0], b.oct) : b.type === 'rhythm' ? rhythmParams(b.R.A, [0, 0, 0], b.len, b.voice) : recorderParams(b.R.A, [0, 0, 0]);
+const grainText = a => a < 0.5 ? 'зерно ' + Math.round(250 - a / 0.5 * 210) + ' мс' : 'заик. ' + (40 * Math.pow(0.1, (a - 0.5) / 0.5)).toFixed(0) + ' мс';
+const moveText = v => v < 0.25 ? 'вперёд ×' + (1 - v / 0.25 * 0.75).toFixed(2) : v < 0.45 ? 'растяж. ×' + (0.25 * (1 - (v - 0.25) / 0.2)).toFixed(2) : v < 0.55 ? 'стоп' : 'реверс ×' + ((v - 0.55) / 0.45 * 1.5).toFixed(2);
+const crushText = c => (8 - c * 4).toFixed(1) + ' бит · ÷' + (1 + Math.floor(c * c * 12));
+// rhythm "РИСУНОК": trimmer is sensitivity, effective value = touch × sensitivity (no touch → frozen loop)
+function effVal(type, set, i, rest, t){
+  if (type === 'rhythm' && set === 'A' && i === 2) return t * (0.15 + rest * 0.85);
+  return TYPES[type].dir[set][i] > 0 ? rest + (1 - rest) * t : rest * (1 - t);
+}
+const CABLE_COLORS = ['var(--cable1)', 'var(--cable2)', 'var(--cable3)', 'var(--cable4)', 'var(--cable5)'];
+
+let actx = null, rack = null, micNode = null, micPending = null;
+let brooches = [], cables = [], nextId = 1, colorIdx = 0;
+let speaker = {x: 0, y: 0, el: null, lvl: 0};
+let dragCable = null;
+let muted = true, master = null;
+function setMute(m){
+  muted = m;
+  const b = $('#mute'); b.textContent = muted ? '🔇 Звук выкл' : '🔊 Звук вкл'; b.classList.toggle('on', !muted);
+  if (master) master.gain.setTargetAtTime(muted ? 0 : 1, actx.currentTime, 0.03);
+}
+$('#mute').onclick = () => setMute(!muted);
+
+function post(m){ if (rack) rack.port.postMessage(m); }
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* ---------- readouts ---------- */
+const DIVS_R = ['÷4', '÷2', '×1', '×2', '×4'];
+const DIVS_D = ['1/2', '1/4', '1/8', '1/16', '1/32'];
+function readout(b, set, i, v){
+  const s = b.synced, bin5 = Math.min(4, Math.floor(v * 5));
+  if (b.type === 'drone'){
+    // v = {A, B} in real units
+    if (i === 0) return (s ? 'синхро · ' : '') + (v.A[0] < 10 ? v.A[0].toFixed(2) : v.A[0].toFixed(0)) + ' Гц';
+    if (i === 1) return Math.round(v.A[1] * Math.pow(2, v.B[1])) + ' Гц';
+    return Math.round(v.A[2] * 100) + '%';
+  }
+  if (b.type === 'rhythm'){
+    if (i === 0) return s ? 'синхро · 1 имп = 1 шаг' : v.A[0].toFixed(1) + ' шаг/с';
+    if (i === 1) return Math.round(v.A[1]) + ' Гц';
+    return v.A[2] > 0.01 ? 'мутация ' + Math.round(v.A[2] * 90) + '%' : 'замер';
+  }
+  if (b.type === 'recorder'){
+    if (i === 0) return (s ? 'синхро · ' : '') + grainText(v.A[0]);
+    if (i === 1) return '×' + v.A[1].toFixed(2);
+    return moveText(v.A[2]);
+  }
+  if (set === 'A'){
+    if (i === 0) return v < 0.5 ? 'зерно ' + Math.round(250 - v / 0.5 * 210) + 'мс' : 'заик. ' + (40 * Math.pow(0.1, (v - 0.5) / 0.5)).toFixed(0) + 'мс';
+    if (i === 1) return '×' + Math.pow(2, (v - 0.5) * 4).toFixed(2);
+    if (v < 0.25) return '×' + (1 - v / 0.25 * 0.75).toFixed(2);
+    if (v < 0.45) return 'растяж. ×' + (0.25 * (1 - (v - 0.25) / 0.2)).toFixed(2);
+    if (v < 0.55) return 'стоп';
+    return 'реверс ×' + ((v - 0.55) / 0.45 * 1.5).toFixed(2);
+  }
+  return Math.round(v * 100) + '%';
+}
+
+/* ---------- bird silhouettes (mm, origin = body centre, viewBox -22 -30 44 51 = 220×255 px) ---------- */
+const BIRD = {
+  rhythm:   {mask: '#b3261e', back: '#8f1d17', edge: '#6e1510', led: 'R', closed: 'L',
+             d: 'M-22,-17 Q-22,-24 -15,-24 C-2,-24 8,-24.5 13.6,-29.5 L14.6,-23.8 Q22,-24 22,-17 V14 Q22,21 15,21 H-15 Q-22,21 -22,14 Z'},
+  drone:    {mask: '#8a8ff2', back: '#6b70d2', edge: '#5257b8', led: 'L', closed: 'R',
+             d: 'M-22,14 V-24.5 Q-22,-27.6 -19.4,-26.2 Q0,-20.6 19.4,-26.2 Q22,-27.6 22,-24.5 V14 Q22,21 15,21 H-15 Q-22,21 -22,14 Z'},
+  recorder: {mask: '#5cb985', back: '#46996b', edge: '#347a54', led: 'R', rec: 'L',
+             d: 'M-12,-24 H15 Q22,-24 22,-17 V14 Q22,21 15,21 H-15 Q-22,21 -22,14 V-14 Q-22,-24 -12,-24 Z',
+             bumps: [[1, -23, 5], [8, -23.4, 3.8], [13.6, -22, 3.2], [18.4, -19.4, 2.8]]},
+};
+function birdSVG(type, back){
+  const B = BIRD[type], fill = back ? B.back : B.mask, bumps = B.bumps || [];
+  let g = bumps.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r + .18}" fill="${B.edge}"/>`).join('');
+  g += `<path d="${B.d}" fill="${fill}" stroke="${B.edge}" stroke-width=".35" stroke-linejoin="round"/>`;
+  g += bumps.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`).join('');
+  g += `<circle cx="0" cy="-19.8" r="2.7" fill="#d7b25a"/><circle cx="0" cy="-19.8" r="1.75" fill="#e8e3d7"/>`;
+  if (back){
+    // jack bodies seen from the back, piezo/IC silkscreen hints are HTML
+    for (const x of [-6, 6]) g += `<rect x="${x-3}" y="14.5" width="6" height="6.5" rx=".5" fill="#151515"/>`;
+    return `<svg viewBox="-22 -30 44 51" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><g transform="scale(-1 1)">${g}</g></svg>`;
+  }
+  if (B.closed){ const x = B.closed === 'L' ? -11 : 11; g += `<path d="M${x-2},-15.4 Q${x},-17.6 ${x+2},-15.4" fill="none" stroke="#111" stroke-width=".55" stroke-linecap="round"/>`; }
+  g += `<path d="M-1.4,-14 L0,-12 L1.4,-14" fill="none" stroke="#111" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (type === 'recorder') g += `<circle cx="0" cy="-11.4" r=".55" fill="#000"/>`;
+  return `<svg viewBox="-22 -30 44 51" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
+}
+
+/* ---------- brooch DOM ---------- */
+function makeBrooch(type, x, y, id){
+  const T = TYPES[type];
+  const b = {id: id || ('b' + (nextId++)), type, x, y, preset: 'A', A: T.A.slice(), B: T.B.slice(),
+    R: {A: T.A.slice(), B: T.B.slice()}, T: [0, 0, 0], down: [false, false, false], press: [0, 0, 0], wheel: [0, 0, 0], oct: 0, len: 16, ledMode: 'loop', voice: 'dry',
+    pure: T.pure, shade: false, Q: 0.8, L: 1, p: 1, synced: false, m: null, peaks: null, src: 'mic'};
+  const el = document.createElement('div');
+  el.className = 'brooch ' + type;
+  const B = BIRD[type];
+  el.innerHTML = `
+    <div class="b-head"><span class="b-name">${T.name}</span><span class="b-role">${T.role}</span><span class="b-id mono">${b.id.slice(1).padStart(2, '0')}</span>
+      <button class="b-x" title="Убрать">×</button></div>
+    <div class="face">${birdSVG(type, false)}
+      <div class="solar"><div class="glow"></div><div class="shade">✋</div><div class="pw mono"></div></div>
+      <div class="zone w0" data-i="0"><div class="fill"></div><div class="rest"></div></div>
+      <div class="zone w1" data-i="1"><div class="fill"></div><div class="rest"></div></div>
+      <div class="zone h" data-i="2"><div class="fill"></div><div class="rest"></div></div>
+      <span class="led clk eye ${B.led}" title="Светодиод"></span>
+      ${B.rec ? `<button class="rec eye ${B.rec}" title="REC — держи: запись · тап: мгновенная петля (ещё тап — отпустить)">REC</button>` : ''}
+    </div>
+    <div class="feet">
+      <div class="jack in" data-id="${b.id}"><div class="hole"></div>IN</div>
+      <div class="jack out" data-id="${b.id}"><div class="hole"></div>OUT</div>
+    </div>
+    <div class="backlbl">оборот</div>
+    <div class="back">${birdSVG(type, true)}
+      <div class="backin">
+        <div class="trims">${[0, 1, 2].map(() => `<div><div class="trim" title="Подстроечник: значение покоя"><i></i></div><div class="tlbl mono"></div><div class="tval mono"></div></div>`).join('')}</div>
+        <div class="sw">
+        ${type === 'drone'
+          ? `<div class="seg oct" title="Октава"><button data-o="-1">−1</button><button data-o="0" class="on">0</button><button data-o="1">+1</button></div>`
+          : type === 'rhythm'
+          ? `<div class="seg len" title="Длина петли"><button data-l="4">4</button><button data-l="8">8</button><button data-l="16" class="on">16</button></div><div class="seg ledm" title="Режим светодиода (паяльная перемычка)"><button data-m="loop" class="on">петля</button><button data-m="ping">пинги</button></div><div class="seg voice" title="Характер щелчка (перемычка)"><button data-v="dry" class="on">сухо</button><button data-v="kal">калимба</button></div>`
+          : `<div class="seg src" title="Откуда писать"><button data-s="mic" class="on">MIC</button><button data-s="in">IN</button></div>`}
+        </div>
+        <div class="backbot">
+          <button class="glitch" title="Глитч-точка: держите — наводка через тело, треск и гул; двойной клик — зафиксировать">ГЛИТЧ</button>
+          <div class="piezo"><span>PIEZO</span></div>
+          <div class="batt" title="Заряд ML2032"><i></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="proto">
+      <div class="display"><canvas></canvas></div>
+      <div class="zread">${[0, 1, 2].map(() => `<div><div class="zlabel"></div><div class="zval mono"></div></div>`).join('')}</div>
+      <div class="ctrls">
+        <div class="seg power"><button data-w="pure">PURE</button><button data-w="hyb">HYB</button></div>
+        <button class="ic hand" title="Накрыть ячейку ладонью">✋</button>
+        <span class="led sync"></span>SYNC
+      </div>
+    </div>`;
+  world.appendChild(el);
+  b.el = el;
+  b.cv = $('canvas', el);
+  b.zones = [...el.querySelectorAll('.zone')];
+  b.zl = [...el.querySelectorAll('.zlabel')];
+  b.zv = [...el.querySelectorAll('.zval')];
+  placeEl(b);
+
+  // head drag
+  dragEl($('.b-head', el), b, () => { placeEl(b); sendEnv(b); });
+  $('.b-x', el).onclick = () => removeBrooch(b);
+
+  // zones: "how much finger". Scroll wheel sets a resting finger (bottom = not touching, top = pressed hard);
+  // holding the zone presses by pointer height (or real pressure on touch screens) and lets go on release.
+  b.zones.forEach((z, i) => {
+    const readPress = e => {
+      const real = e.pointerType !== 'mouse' && e.pressure > 0 && e.pressure !== 0.5;
+      const r = z.getBoundingClientRect();
+      b.press[i] = real ? clamp(e.pressure * 1.4, 0, 1)
+        : z.classList.contains('h') ? clamp((e.clientX - r.left) / r.width, 0, 1) : clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+    };
+    // slider mode: where you click / drag, the finger stays (so several zones can be "touched" at once)
+    z.addEventListener('pointerdown', e => { readPress(e); b.wheel[i] = b.press[i]; try { z.setPointerCapture(e.pointerId); } catch (err) {} });
+    z.addEventListener('pointermove', e => { if (z.hasPointerCapture(e.pointerId)){ readPress(e); b.wheel[i] = b.press[i]; } });
+    z.addEventListener('wheel', e => {
+      e.preventDefault();
+      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      b.wheel[i] = clamp(b.wheel[i] - d * 0.0018, 0, 1);
+    }, {passive: false});
+    z.addEventListener('dblclick', () => { b.wheel[i] = 0; });
+  });
+  // trimmers: rest value of each zone for the current preset
+  [...el.querySelectorAll('.trim')].forEach((tr, i) => {
+    tr.addEventListener('pointerdown', e => {
+      tr.setPointerCapture(e.pointerId);
+      const sy = e.clientY, s0 = b.R[b.preset][i];
+      const mv = ev => { b.R[b.preset][i] = clamp(s0 + (sy - ev.clientY) / 140, 0, 1); };
+      const upT = () => { tr.removeEventListener('pointermove', mv); tr.removeEventListener('pointerup', upT); };
+      tr.addEventListener('pointermove', mv); tr.addEventListener('pointerup', upT);
+    });
+  });
+
+  // drone octave switch
+  el.querySelectorAll('.oct button').forEach(btn => btn.onclick = () => {
+    b.oct = +btn.dataset.o;
+    el.querySelectorAll('.oct button').forEach(x => x.classList.toggle('on', x === btn));
+  });
+  // rhythm click character (solder jumper in hardware)
+  el.querySelectorAll('.voice button').forEach(btn => btn.onclick = () => {
+    b.voice = btn.dataset.v;
+    el.querySelectorAll('.voice button').forEach(x => x.classList.toggle('on', x === btn));
+  });
+  // rhythm LED mode (solder jumper in hardware)
+  el.querySelectorAll('.ledm button').forEach(btn => btn.onclick = () => {
+    b.ledMode = btn.dataset.m;
+    el.querySelectorAll('.ledm button').forEach(x => x.classList.toggle('on', x === btn));
+  });
+  // rhythm loop length switch
+  el.querySelectorAll('.len button').forEach(btn => btn.onclick = () => {
+    b.len = +btn.dataset.l;
+    el.querySelectorAll('.len button').forEach(x => x.classList.toggle('on', x === btn));
+  });
+  // preset
+  el.querySelectorAll('.preset button').forEach(btn => btn.onclick = () => {
+    b.preset = btn.dataset.p;
+    el.querySelectorAll('.preset button').forEach(x => x.classList.toggle('on', x === btn));
+    refreshZones(b);
+  });
+  // power mode
+  const pw = el.querySelectorAll('.power button');
+  const setPw = () => pw.forEach(x => x.classList.toggle('on', (x.dataset.w === 'pure') === b.pure));
+  pw.forEach(btn => btn.onclick = () => { b.pure = btn.dataset.w === 'pure'; setPw(); envTick(0); });
+  setPw();
+  const hand = $('.hand', el);
+  hand.onclick = () => { b.shade = !b.shade; hand.classList.toggle('on', b.shade); $('.solar', el).classList.toggle('shaded', b.shade); envTick(0); };
+  // glitch point: hold = finger on the antenna; double-click latches it
+  const gl = $('.glitch', el); let glLatch = false, glHeld = false;
+  const glSend = () => { const on = glLatch || glHeld; gl.classList.toggle('on', on); gl.classList.toggle('latch', glLatch); post({t: 'glitch', id: b.id, v: on ? 1 : 0}); };
+  gl.addEventListener('pointerdown', e => { try { gl.setPointerCapture(e.pointerId); } catch (err) {} glHeld = true; glSend(); });
+  const glUp = () => { glHeld = false; glSend(); };
+  gl.addEventListener('pointerup', glUp); gl.addEventListener('pointercancel', glUp);
+  gl.addEventListener('dblclick', () => { glLatch = !glLatch; glSend(); });
+
+  if (type === 'recorder') setupRecorder(b);
+
+  // jacks
+  $('.jack.out', el).addEventListener('pointerdown', e => startCable(e, b.id));
+  $('.jack.in', el).addEventListener('pointerdown', e => {
+    const c = cables.find(c => c.to === b.id);
+    if (c){ removeCable(c); startCable(e, c.from, c.color); }
+  });
+
+  brooches.push(b);
+  refreshZones(b);
+  sendAdd(b);
+  return b;
+}
+
+function setupRecorder(b){
+  const el = b.el, btn = $('.rec', el);
+  el.querySelectorAll('.src button').forEach(x => x.onclick = () => {
+    b.src = x.dataset.s;
+    el.querySelectorAll('.src button').forEach(y => y.classList.toggle('on', y === x));
+    post({t: 'src', id: b.id, src: b.src});
+  });
+  let holdT = null, recording = false, lastTap = 0, held = false;
+  btn.addEventListener('pointerdown', e => {
+    btn.setPointerCapture(e.pointerId); held = true;
+    holdT = setTimeout(async () => {
+      holdT = null;
+      if (b.src === 'mic'){ const ok = await ensureMic(); if (!ok || !held) return; }
+      recording = true; btn.classList.add('live'); post({t: 'rec', id: b.id, on: true});
+    }, 230);
+  });
+  const up = () => {
+    held = false;
+    if (holdT){ clearTimeout(holdT); holdT = null;
+      post({t: 'loop', id: b.id});
+    } else if (recording){ recording = false; btn.classList.remove('live'); post({t: 'rec', id: b.id, on: false}); }
+  };
+  btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up);
+}
+
+async function ensureMic(){
+  if (micNode) return true;
+  if (!micPending){
+    micPending = (async () => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+        micNode = actx.createMediaStreamSource(s); micNode.connect(rack); return true;
+      } catch (err){ toast('Микрофон недоступен — можно писать с IN из цепочки'); return false; }
+      finally { micPending = null; }
+    })();
+  }
+  const ok = await micPending;
+  if (ok) toast('Микрофон подключён — держите REC');
+  return ok;
+}
+
+function refreshZones(b){
+  const P = b.preset, T = TYPES[b.type], labels = T.labels[P];
+  const drone = !!PARAMS[b.type];
+  const rest = drone ? restParams(b) : null;
+  b.zones.forEach((z, i) => {
+    const hz = z.classList.contains('h');                                // tail zone runs left → right
+    $('.fill', z).style[hz ? 'width' : 'height'] = (b.T[i] * 100) + '%'; // fill = how much finger (with inertia)
+    const mark = $('.rest', z);                                          // mark = where the finger is set
+    const target = targetOf(b, i);
+    mark.style.display = target > 0.005 ? '' : 'none';
+    mark.style[hz ? 'left' : 'bottom'] = (target * 100) + '%';
+    z.classList.toggle('touch', b.T[i] > 0.02);
+    z.style.setProperty('--t', b.T[i].toFixed(3));
+    b.zl[i].textContent = labels[i];
+    b.zv[i].textContent = drone ? readout(b, 'A', i, {A: b.A, B: b.B}) : readout(b, P, i, b[P][i]);
+    const tr = b.el.querySelectorAll('.trim')[i];
+    tr.style.setProperty('--a', (-135 + b.R[P][i] * 270) + 'deg');
+    b.el.querySelectorAll('.tlbl')[i].textContent = T.trims[P][i];
+    let tv;
+    if (b.type === 'drone') tv = i === 0 ? rest.A[0].toFixed(2) + ' Гц' : i === 1 ? Math.round(rest.A[1]) + ' Гц' : '±' + Math.round(rest.B[0] * 100) + '%';
+    else if (b.type === 'rhythm') tv = i === 0 ? rest.A[0].toFixed(1) + ' шаг/с' : i === 1 ? Math.round(rest.A[1]) + ' Гц' : rest.B[0].toFixed(1) + ' окт';
+    else if (b.type === 'recorder') tv = i === 0 ? grainText(rest.A[0]) : i === 1 ? '×' + rest.A[1].toFixed(2) : crushText(rest.B[0]);
+    else tv = readout(b, P, i, effVal(b.type, P, i, b.R[P][i], 0));
+    b.el.querySelectorAll('.tval')[i].textContent = tv;
+  });
+}
+
+function targetOf(b, i){ return Math.max(b.wheel[i], b.down[i] ? b.press[i] : 0); }
+
+// touch physics: target = finger amount (wheel or held pointer); first-order "rubber" lag
+function stepTouch(b, dt){
+  let changed = false;
+  for (let i = 0; i < 3; i++){
+    const target = targetOf(b, i);
+    const tau = target > b.T[i] ? 0.12 : 0.35;
+    const nt = b.T[i] + (target - b.T[i]) * (1 - Math.exp(-dt / tau));
+    b.T[i] = Math.abs(nt) < 1e-4 ? 0 : nt;
+  }
+  const send = (set, i, v) => {
+    if (Math.abs(v - b[set][i]) > 1e-4 * (1 + Math.abs(v))){ b[set][i] = v; post({t: 'zone', id: b.id, set, i, v}); changed = true; }
+  };
+  if (PARAMS[b.type]){
+    const p = PARAMS[b.type](b);
+    for (let i = 0; i < 3; i++){ send('A', i, p.A[i]); send('B', i, p.B[i]); }
+    return changed;
+  }
+  for (const set of ['A', 'B'])
+    for (let i = 0; i < 3; i++) send(set, i, effVal(b.type, set, i, b.R[set][i], set === b.preset ? b.T[i] : 0));
+  return changed;
+}
+
+function placeEl(b){ b.el.style.left = b.x + 'px'; b.el.style.top = b.y + 'px'; }
+
+function dragEl(handle, obj, onMove){
+  handle.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    handle.setPointerCapture(e.pointerId);
+    const sx = e.clientX - obj.x, sy = e.clientY - obj.y;
+    const mv = ev => { obj.x = clamp(ev.clientX - sx, 0, 1300); obj.y = clamp(ev.clientY - sy, 0, 1500); onMove(); };
+    const up = () => { handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); };
+    handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up);
+  });
+}
+
+function removeBrooch(b){
+  cables.filter(c => c.from === b.id || c.to === b.id).forEach(removeCable);
+  b.el.remove(); brooches = brooches.filter(x => x !== b);
+  post({t: 'remove', id: b.id});
+}
+
+/* ---------- speaker ---------- */
+function makeSpeaker(x, y){
+  const el = document.createElement('div');
+  el.className = 'speaker';
+  el.innerHTML = `<div class="b-head"><span class="b-name">КОЛОНКА</span></div>
+    <div class="grille"></div><div class="meter"><i></i></div>
+    <div class="jack in" data-id="speaker"><div class="hole"></div>IN</div>`;
+  world.appendChild(el);
+  speaker.el = el; speaker.x = x; speaker.y = y;
+  const place = () => { el.style.left = speaker.x + 'px'; el.style.top = speaker.y + 'px'; };
+  place();
+  dragEl($('.b-head', el), speaker, place);
+  $('.jack', el).addEventListener('pointerdown', e => {
+    const c = cables.find(c => c.to === 'speaker');
+    if (c){ removeCable(c); startCable(e, c.from, c.color); }
+  });
+}
+
+/* ---------- cables ---------- */
+function jackPos(id, dir){
+  const el = id === 'speaker' ? $('.jack .hole', speaker.el) : $(`.jack.${dir}[data-id="${id}"] .hole`, world);
+  if (!el) return null;
+  const r = el.getBoundingClientRect(), w = world.getBoundingClientRect();
+  return {x: r.left + r.width / 2 - w.left, y: r.top + r.height / 2 - w.top};
+}
+function wirePath(a, b){
+  const d = Math.hypot(b.x - a.x, b.y - a.y), sag = 50 + d * 0.28;
+  return `M${a.x},${a.y} C${a.x},${a.y + sag} ${b.x},${b.y + sag} ${b.x},${b.y}`;
+}
+function downstreamReaches(start, target){
+  let cur = start, guard = 0;
+  while (cur && guard++ < 50){
+    if (cur === target) return true;
+    const c = cables.find(c => c.from === cur);
+    cur = c ? c.to : null;
+  }
+  return false;
+}
+function startCable(e, fromId, color){
+  e.preventDefault(); e.stopPropagation();
+  const old = cables.find(c => c.from === fromId);
+  if (old){ color = color || old.color; removeCable(old); }
+  const w = world.getBoundingClientRect();
+  dragCable = {from: fromId, color: color || CABLE_COLORS[colorIdx++ % CABLE_COLORS.length], x: e.clientX - w.left, y: e.clientY - w.top};
+  const mv = ev => {
+    const w2 = world.getBoundingClientRect();
+    dragCable.x = ev.clientX - w2.left; dragCable.y = ev.clientY - w2.top;
+    document.querySelectorAll('.jack.hot').forEach(j => j.classList.remove('hot'));
+    const t = document.elementFromPoint(ev.clientX, ev.clientY);
+    const j = t && t.closest('.jack.in'); if (j) j.classList.add('hot');
+  };
+  const up = ev => {
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+    document.querySelectorAll('.jack.hot').forEach(j => j.classList.remove('hot'));
+    const t = document.elementFromPoint(ev.clientX, ev.clientY);
+    const j = t && t.closest('.jack.in');
+    if (j) connect(dragCable.from, j.dataset.id, dragCable.color);
+    dragCable = null;
+  };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+}
+function connect(from, to, color){
+  if (from === to) return;
+  if (to !== 'speaker' && downstreamReaches(to, from)){ toast('Петля в цепочке не получится'); return; }
+  const prev = cables.find(c => c.to === to); if (prev) removeCable(prev, true);
+  const prevOut = cables.find(c => c.from === from); if (prevOut) removeCable(prevOut, true);
+  cables.push({from, to, color: color || CABLE_COLORS[colorIdx++ % CABLE_COLORS.length]});
+  sendCables();
+}
+function removeCable(c, silent){ cables = cables.filter(x => x !== c); if (!silent) sendCables(); }
+function sendCables(){ post({t: 'cables', list: cables.map(c => ({from: c.from, to: c.to}))}); }
+
+function drawCables(){
+  let html = '';
+  for (const c of cables){
+    const a = jackPos(c.from, 'out'), b = jackPos(c.to, 'in'); if (!a || !b) continue;
+    const d = wirePath(a, b);
+    html += `<path class="hit" data-from="${c.from}" d="${d}"/><path class="wire" d="${d}" stroke="${c.color}"/>`;
+  }
+  if (dragCable){
+    const a = jackPos(dragCable.from, 'out');
+    if (a) html += `<path class="wire" d="${wirePath(a, dragCable)}" stroke="${dragCable.color}" opacity=".85"/>`;
+  }
+  if (svg._last !== html){ svg.innerHTML = html; svg._last = html; }
+}
+svg.addEventListener('click', e => {
+  const p = e.target.closest('path.hit'); if (!p) return;
+  const c = cables.find(c => c.from === p.dataset.from); if (c) removeCable(c);
+});
+
+/* ---------- audio messaging ---------- */
+function sendAdd(b){
+  post({t: 'add', id: b.id, type: b.type});
+  for (const set of ['A', 'B']) b[set].forEach((v, i) => post({t: 'zone', id: b.id, set, i, v}));
+  if (b.type === 'recorder') post({t: 'src', id: b.id, src: b.src});
+  sendEnv(b);
+}
+function panOf(b){ const cx = b.x + 110; return clamp(cx / Math.max(600, world.clientWidth) * 2 - 1, -0.9, 0.9); }
+function sendEnv(b){ post({t: 'env', id: b.id, power: b.p, light: b.L, pure: b.pure, pan: panOf(b)}); }
+function sendVol(){ post({t: 'vol', room: +$('#volRoom').value, spk: +$('#volSpk').value}); }
+$('#volRoom').oninput = sendVol; $('#volSpk').oninput = sendVol;
+
+/* ---------- light & power ---------- */
+const PURE_THR = {drone: [0.17, 0.35], rhythm: [0.2, 0.35], recorder: [0.55, 0.3]};
+const DRAIN = {drone: 0.0015, rhythm: 0.0025, recorder: 0.004};
+function envTick(dt){
+  const sun = +$('#sun').value;
+  for (const b of brooches){
+    const L = sun * (b.shade ? 0.06 : 1);
+    let p;
+    if (b.pure){ const t = PURE_THR[b.type]; p = clamp((L - t[0]) / t[1], 0, 1); }
+    else { b.Q = clamp(b.Q + (L * L * 0.03 - DRAIN[b.type]) * dt, 0, 1); p = b.Q > 0.05 ? 1 : b.Q / 0.05; }
+    b.L = L; b.p = p;
+    sendEnv(b);
+    $('.glow', b.el).style.opacity = clamp(L * 1.1, 0.05, 1);
+    $('.pw', b.el).textContent = b.pure ? (p > 0.02 ? 'PURE ' + Math.round(p * 100) + '%' : 'PURE · спит') : 'HYB ' + Math.round(b.Q * 100) + '%';
+    const bat = $('.batt', b.el); bat.style.visibility = b.pure ? 'hidden' : 'visible';
+    $('i', bat).style.width = (b.Q * 100) + '%';
+    $('i', bat).style.background = b.Q < 0.15 ? '#ff7a59' : '#9be37c';
+  }
+}
+$('#sun').oninput = () => envTick(0);
+setInterval(() => envTick(0.1), 100);
+
+/* ---------- meters & drawing ---------- */
+function onMsg(e){
+  const m = e.data;
+  if (m.t === 'meters'){
+    speaker.lvl = m.spk;
+    for (const d of m.data){
+      const b = brooches.find(x => x.id === d.id); if (!b) continue;
+      const wasSynced = b.synced;
+      b.m = d; b.synced = d.synced;
+      if (wasSynced !== d.synced) refreshZones(b);
+    }
+  } else if (m.t === 'wave'){
+    const b = brooches.find(x => x.id === m.id); if (b){ b.peaks = m.peaks; }
+  } else if (m.t === 'params'){
+    const b = brooches.find(x => x.id === m.id); if (b){ b.A = m.A; b.B = m.B; refreshZones(b); }
+  }
+}
+
+const KIND_COL = ['#e9e1cf', '#f3c96b', '#8fd3ff', '#ff9b7a'];
+function drawDisplay(b){
+  const cv = b.cv, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr){ cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const d = b.m;
+  if (!d) return;
+  if (b.type === 'rhythm'){
+    // the loop as it will play: column k = step k from now (leftmost = the step that just played)
+    const L = d.L, r = d.reg, cw = (W - 12) / 16;
+    const bit = k => r[((k % L) + L) % L];
+    for (let k = 0; k < 16; k++){
+      const x = 6 + k * cw, inLen = k < L;
+      const on = bit(-k), idx = (bit(-k + 1) << 2) | (bit(-k + 2) << 1) | bit(-k + 3), long = bit(-k + 4);
+      const h = 7 + idx / 7 * (H - 20);
+      g.globalAlpha = inLen ? 1 : 0.12;
+      if (on){ g.fillStyle = long ? '#8fd3ff' : '#f3c96b'; g.fillRect(x + 1.5, H - 6 - h, cw - 3, h); }
+      else { g.strokeStyle = 'rgba(239,232,216,.3)'; g.strokeRect(x + 2, H - 6 - h, cw - 4, h); }
+    }
+    g.globalAlpha = 1; g.fillStyle = '#fff'; g.fillRect(6 + 1, H - 3, cw - 2, 2);
+    g.font = '8px ui-monospace,monospace'; g.fillStyle = 'rgba(239,232,216,.55)';
+    g.fillText('тик', W - 44, 9); g.fillStyle = '#f3c96b'; g.fillRect(W - 50, 4, 4, 5);
+    g.fillStyle = 'rgba(239,232,216,.55)'; g.fillText(b.voice === 'kal' ? 'пинг' : 'цк', W - 22, 9); g.fillStyle = '#8fd3ff'; g.fillRect(W - 28, 4, 4, 5);
+    return;
+  }
+  if (b.type === 'recorder'){
+    const P = b.peaks, n = P ? P.length : 0;
+    if (d.rec){
+      g.fillStyle = 'rgba(255,70,50,.35)'; g.fillRect(0, 0, W * d.w / d.max, H);
+      g.fillStyle = '#ff6b5a'; g.font = '10px ui-monospace,monospace'; g.fillText('● REC ' + (d.w / 48000).toFixed(1) + 'с', 6, 13);
+      const lv = Math.min(1, d.inLvl * 2); g.fillRect(6, H - 8, (W - 12) * lv, 3);
+      return;
+    }
+    if (n && d.len){
+      g.fillStyle = 'rgba(255,255,255,.07)';
+      g.fillRect(W * d.rs / d.len, 0, W * (d.re - d.rs) / d.len, H);
+      for (let i = 0; i < n; i++){ const x = i / n * W, h = P[i] * (H - 8); g.fillStyle = 'rgba(243,213,139,.75)'; g.fillRect(x, H / 2 - h / 2, Math.max(1, W / n - 0.5), h); }
+      const px = W * d.pos / d.len;
+      g.fillStyle = d.loop ? '#7dffb0' : '#fff'; g.fillRect(px - 1, 0, 2, H);
+      if (d.loop){ g.strokeStyle = '#7dffb0'; g.strokeRect(W * d.rs / d.len + 0.5, 1.5, W * (d.re - d.rs) / d.len - 1, H - 3); }
+    }
+    return;
+  }
+  // drone scope
+  g.strokeStyle = '#f3d58b'; g.lineWidth = 1.4; g.beginPath();
+  const sc = d.sc;
+  for (let i = 0; i < sc.length; i++){ const x = i / (sc.length - 1) * W, y = H / 2 - sc[i] * H * 0.9; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+}
+
+let lastFrame = performance.now();
+function frame(now){
+  const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000)); lastFrame = now;
+  for (const b of brooches){
+    stepTouch(b, dt);
+    refreshZones(b);
+    const d = b.m;
+    if (d){
+      const s = 1 + Math.min(0.14, d.lvl * 0.9);
+      const pz = $('.piezo', b.el);
+      pz.style.transform = `scale(${d.toSpk ? 1 : s})`;
+      pz.classList.toggle('muted', d.toSpk);
+      $('.led.sync', b.el).classList.toggle('on', d.synced);
+      const clkOn = b.type === 'recorder' ? (d.rec || d.hit) : b.type === 'rhythm' ? (b.ledMode === 'ping' ? d.hitPing : d.hit) : (d.master && d.power > 0.04 && b.type === 'drone' && d.beat);
+      $('.led.clk', b.el).classList.toggle('on', clkOn);
+      if (b.type === 'recorder') $('.rec', b.el).classList.toggle('loop', d.loop);
+    }
+    drawDisplay(b);
+  }
+  if (speaker.el) $('.meter i', speaker.el).style.width = Math.min(100, speaker.lvl * 260) + '%';
+  drawCables();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- scene ---------- */
+function defaultScene(){
+  brooches.slice().forEach(removeBrooch);
+  cables = [];
+  const r = makeBrooch('rhythm', 40, 20), d = makeBrooch('drone', 300, 20), c = makeBrooch('recorder', 560, 20);
+  if (!speaker.el) makeSpeaker(830, 120);
+  connect(r.id, d.id); connect(d.id, c.id); connect(c.id, 'speaker');
+  envTick(0);
+}
+document.querySelectorAll('[data-add]').forEach(btn => btn.onclick = () => {
+  if (brooches.length >= 6){ toast('Максимум 6 брошей'); return; }
+  const n = brooches.length;
+  makeBrooch(btn.dataset.add, 40 + (n % 4) * 260, n < 4 ? 20 : 790);
+  envTick(0);
+});
+$('#reset').onclick = defaultScene;
+
+async function initAudio(){
+  actx = new AudioContext({latencyHint: 'interactive'});
+  const url = URL.createObjectURL(new Blob([$('#wk').textContent], {type: 'application/javascript'}));
+  await actx.audioWorklet.addModule(url);
+  rack = new AudioWorkletNode(actx, 'rack', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2]});
+  master = actx.createGain(); master.gain.value = muted ? 0 : 1;
+  rack.connect(master); master.connect(actx.destination);
+  rack.port.onmessage = onMsg;
+  for (const b of brooches) sendAdd(b);
+  sendCables(); sendVol();
+}
+$('#overlay').addEventListener('pointerdown', async () => {
+  $('#overlay').remove();
+  try { await initAudio(); } catch (err){ console.error(err); toast('Не удалось запустить звук: ' + err.message); }
+});
+
+defaultScene();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
