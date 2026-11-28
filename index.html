@@ -60,7 +60,7 @@ input[type=range]{accent-color:#b8862a}
 .face>svg,.back>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 10px rgba(40,30,10,.22))}
 .face>*:not(svg){position:absolute}
 
-.solar{left:25%;top:38.235%;width:50%;height:42.157%;border-radius:8px;overflow:hidden;background:#0c0c0c;
+.solar{cursor:pointer;left:25%;top:38.235%;width:50%;height:42.157%;border-radius:8px;overflow:hidden;background:#0c0c0c;
   background-image:linear-gradient(90deg,transparent calc(50% - .5px),#3a3a3a calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
    repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 1px,transparent 1px 11px)}
 .solar .glow{position:absolute;inset:0;background:linear-gradient(120deg,rgba(255,240,200,.45),rgba(120,160,255,.12) 45%,transparent 70%);transition:opacity .3s}
@@ -717,7 +717,7 @@ function makeBrooch(type, x, y, id){
     <div class="b-head"><span class="b-name">${T.name}</span><span class="b-role">${T.role}</span><span class="b-id mono">${b.id.slice(1).padStart(2, '0')}</span>
       <button class="b-x" title="Убрать">×</button></div>
     <div class="face">${birdSVG(type, false)}
-      <div class="solar"><div class="glow"></div><div class="shade">✋</div><div class="pw mono"></div></div>
+      <div class="solar" title="Клик — накрыть ячейку ладонью / убрать ладонь"><div class="glow"></div><div class="shade">✋</div><div class="pw mono"></div></div>
       <div class="zone w0" data-i="0"><div class="fill"></div><div class="rest"></div></div>
       <div class="zone w1" data-i="1"><div class="fill"></div><div class="rest"></div></div>
       <div class="zone h" data-i="2"><div class="fill"></div><div class="rest"></div></div>
@@ -751,7 +751,6 @@ function makeBrooch(type, x, y, id){
       <div class="zread">${[0, 1, 2].map(() => `<div><div class="zlabel"></div><div class="zval mono"></div></div>`).join('')}</div>
       <div class="ctrls">
         <div class="seg power"><button data-w="pure">PURE</button><button data-w="hyb">HYB</button></div>
-        <button class="ic hand" title="Накрыть ячейку ладонью">✋</button>
         <span class="led sync"></span>SYNC
       </div>
     </div>`;
@@ -828,8 +827,9 @@ function makeBrooch(type, x, y, id){
   const setPw = () => pw.forEach(x => x.classList.toggle('on', (x.dataset.w === 'pure') === b.pure));
   pw.forEach(btn => btn.onclick = () => { b.pure = btn.dataset.w === 'pure'; setPw(); envTick(0); });
   setPw();
-  const hand = $('.hand', el);
-  hand.onclick = () => { b.shade = !b.shade; hand.classList.toggle('on', b.shade); $('.solar', el).classList.toggle('shaded', b.shade); envTick(0); };
+  // click the solar cell to cover it with a palm (and again to uncover)
+  const cellEl = $('.solar', el);
+  cellEl.onclick = () => { b.shade = !b.shade; cellEl.classList.toggle('shaded', b.shade); envTick(0); };
   // glitch point: hold = finger on the antenna; double-click latches it
   const gl = $('.glitch', el); let glLatch = false, glHeld = false;
   const glSend = () => { const on = glLatch || glHeld; gl.classList.toggle('on', on); gl.classList.toggle('latch', glLatch); post({t: 'glitch', id: b.id, v: on ? 1 : 0}); };
