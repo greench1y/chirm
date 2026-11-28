@@ -71,9 +71,10 @@ input[type=range]{accent-color:#b8862a}
 .zone{overflow:hidden;cursor:pointer;touch-action:none;border-radius:6px;--t:0;
   background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#c99a2e 3px 6px)}
 .zone.h{background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#c99a2e 3px 6px)}
-.zone.w0{left:7.273%;top:44.118%;width:10.909%;height:29.412%}
-.zone.w1{left:81.818%;top:44.118%;width:10.909%;height:29.412%}
-.zone.h{left:29.545%;top:82.745%;width:40.909%;height:10.98%}
+/* wings: rounded outer-bottom corner; tail: flat top, round bottom (shapes from the Figma update) */
+.zone.w0{left:7.05%;top:48.24%;width:12.73%;height:35.88%;border-radius:5px 5px 5px 28px}
+.zone.w1{left:80.23%;top:48.24%;width:12.73%;height:35.88%;border-radius:5px 5px 28px 5px}
+.zone.h{left:29.2%;top:83.53%;width:41.6%;height:11.37%;border-radius:5px 5px 29px 29px}
 .zone .fill{position:absolute;left:0;right:0;bottom:0;background:rgba(255,248,214,.7);border-top:2px solid #fff6cf}
 .zone.h .fill{top:0;bottom:0;right:auto;left:0;border-top:0;border-right:2px solid #fff6cf}
 .zone.touch{box-shadow:0 0 0 2px rgba(255,236,160,calc(var(--t))),0 0 calc(var(--t) * 18px) rgba(255,220,120,.8)}
@@ -108,10 +109,11 @@ input[type=range]{accent-color:#b8862a}
 .seg button{font:inherit;font-size:8px;letter-spacing:.06em;background:none;color:#fff8ec;border:0;padding:3px 6px;cursor:pointer;opacity:.7}
 .seg button.on{background:#fff8ec;color:#1b1a17;opacity:1;font-weight:700}
 .backbot{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:auto}
-.glitch{font:inherit;font-size:8px;letter-spacing:.08em;font-weight:700;color:#3a2a06;cursor:pointer;touch-action:none;width:54px;
-  border:0;border-radius:999px 999px 999px 4px;padding:5px 0;background:repeating-linear-gradient(90deg,#f4c95a 0 3px,#d6a63c 3px 6px);box-shadow:0 0 0 1px rgba(0,0,0,.3) inset}
-.glitch.on{background:#fff0b8;box-shadow:0 0 0 2px #ffe7a3,0 0 14px #ffcf5a;animation:jit .09s infinite}
-.glitch.latch{outline:1.5px dashed #fff0b8;outline-offset:2px}
+.glitch{cursor:pointer;touch-action:none;width:54px;height:32px;border:0;padding:0;background:none;display:flex;align-items:center;justify-content:center}
+.glitch svg{display:block;fill:#f4c95a;filter:drop-shadow(0 1px 0 rgba(0,0,0,.35))}
+.glitch.on svg{fill:#fff0b8;filter:drop-shadow(0 0 5px #ffcf5a)}
+.glitch.on{animation:jit .09s infinite}
+.glitch.latch{outline:1.5px dashed #fff0b8;outline-offset:2px;border-radius:4px}
 @keyframes jit{50%{transform:translate(.6px,-.4px)}}
 .piezo{width:44px;height:44px;border-radius:6px;background:#1d1d1d;box-shadow:0 1px 2px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;transition:transform .04s}
 .piezo span{font-size:7px;letter-spacing:.1em;color:#bdbdbd;font-weight:700}
@@ -658,6 +660,23 @@ const BIRD = {
              d: 'M-12,-24 H15 Q22,-24 22,-17 V14 Q22,21 15,21 H-15 Q-22,21 -22,14 V-14 Q-22,-24 -12,-24 Z',
              bumps: [[1, -23, 5], [8, -23.4, 3.8], [13.6, -22, 3.2], [18.4, -19.4, 2.8]]},
 };
+/* glitch pad on the back = the doubled letters of the name, drawn as gold pixel glyphs */
+const GLYPH = {
+  k: ['1....', '1....', '1..1.', '1.1..', '11...', '1.1..', '1..1.'],
+  m: ['.....', '.....', '11111', '1.1.1', '1.1.1', '1.1.1', '1.1.1'],
+  l: ['1.', '1.', '1.', '1.', '1.', '1.', '11'],
+};
+const DOUBLE = {rhythm: 'kk', drone: 'mm', recorder: 'll'};
+function glitchGlyphs(type){
+  const px = 3.4; let x0 = 0, r = '';
+  for (const ch of DOUBLE[type]){
+    const g = GLYPH[ch];
+    g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '1') r += `<rect x="${x0 + x}" y="${y}" width="1.02" height="1.02"/>`; }));
+    x0 += g[0].length + 1;
+  }
+  const w = x0 - 1;
+  return `<svg width="${w * px}" height="${7 * px}" viewBox="0 0 ${w} 7">${r}</svg>`;
+}
 function birdSVG(type, back){
   const B = BIRD[type], fill = back ? B.back : B.mask, bumps = B.bumps || [];
   let g = bumps.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r + .18}" fill="${B.edge}"/>`).join('');
@@ -711,7 +730,7 @@ function makeBrooch(type, x, y, id){
           : `<div class="seg src" title="Откуда писать"><button data-s="mic" class="on">MIC</button><button data-s="in">IN</button></div>`}
         </div>
         <div class="backbot">
-          <button class="glitch" title="Глитч-точка: держите — наводка через тело, треск и гул; двойной клик — зафиксировать">ГЛИТЧ</button>
+          <button class="glitch" title="Глитч-точка (буквы ${DOUBLE[type]}): держите — наводка через тело, треск и гул; двойной клик — зафиксировать">${glitchGlyphs(type)}</button>
           <div class="piezo"><span>PIEZO</span></div>
           <div class="batt" title="Заряд ML2032"><i></i></div>
         </div>
