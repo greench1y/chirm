@@ -224,20 +224,20 @@ class Drone {
   constructor(){
     this.A = [0.5, 400, 0]; this.B = [0.1, 0, 0];
     this.p1 = 0; this.p2 = 0; this.p3 = 0; this.o1 = 1; this.lp = 0; this.lp2 = 0;
-    this.rx = new SyncRx(); this.outPulse = 0;
+    this.rx = new SyncRx(); this.outPulse = 0; this.beatAge = 1e9;
   }
   process(inA, inS, mic, c){
-    this.outPulse = 0;
+    this.outPulse = 0; this.beatAge++;
     const t = this.rx.step(inS > 0.5, 1);
     const locked = this.rx.locked;
-    if (t && locked) this.p3 = 0;                          // sync pulse restarts the breath
+    if (t && locked){ this.p3 = 0; this.beatAge = 0; }     // sync pulse restarts the breath (LED flashes)
     let f0 = this.A[1] * Math.pow(2, this.B[1]);
     if (c.pure) f0 *= 0.8 + 0.2 * c.powerS; else f0 *= 0.97 + 0.03 * Math.min(1, c.light);
     const rate = Math.max(0.01, this.A[0]);
     const prev = this.p3;
     this.p3 = (this.p3 + rate / SR) % 1;
     // no incoming sync → this drone leads: one pulse on OUT at the start of every breath
-    if (!locked && this.p3 < prev && c.powerS > 0.04) this.outPulse = 1;
+    if (this.p3 < prev){ this.beatAge = 0; if (!locked && c.powerS > 0.04) this.outPulse = 1; }
     const lfo = Math.sin(TAU * this.p3);
     const chaos = this.A[2];
     // chaos oscillator (40106 #2), itself nudged by the main voice when chaos is high
@@ -530,7 +530,7 @@ class Rack extends AudioWorkletProcessor {
         const n = ord[k], e = n.eng;
         const sc = new Array(128); for (let j = 0; j < 128; j++) sc[j] = n.scope[(n.si + j) & 127];
         const d = {id: n.id, lvl: n.lvl, synced: e.rx.locked, sc, toSpk: n.toSpk, power: n.powerS};
-        if (n.type === 'drone'){ d.master = !e.rx.locked; d.beat = e.p3 < 0.12; }
+        if (n.type === 'drone'){ d.master = !e.rx.locked; d.beat = e.beatAge < SR * 0.08; }
         if (n.type === 'rhythm'){ d.master = e.master; d.L = e.len(); d.reg = e.reg.slice(); d.hit = e.loopAge < SR * 0.09; d.hitPing = e.pingAge < SR * 0.06; d.steps = e.steps; }
         if (n.type === 'recorder'){
           d.pos = e.pos; d.len = e.len; d.rs = e.rs; d.re = e.re; d.rec = e.recording; d.w = e.w; d.max = e.buf.length; d.loop = !!e.loop; d.inLvl = e.inLvl; d.hit = e.loopAge < SR * 0.09; d.master = !e.rx.locked;
@@ -1170,7 +1170,7 @@ function frame(now){
       pz.style.transform = `scale(${d.toSpk ? 1 : s})`;
       pz.classList.toggle('muted', d.toSpk);
       $('.led.sync', b.el).classList.toggle('on', d.synced);
-      const clkOn = b.type === 'recorder' ? (d.rec || d.hit) : b.type === 'rhythm' ? (b.ledMode === 'ping' ? d.hitPing : d.hit) : (d.master && d.power > 0.04 && b.type === 'drone' && d.beat);
+      const clkOn = b.type === 'recorder' ? (d.rec || d.hit) : b.type === 'rhythm' ? (b.ledMode === 'ping' ? d.hitPing : d.hit) : (d.power > 0.04 && d.beat)   /* drone: flash at the start of every breath, led or synced */;
       $('.led.clk', b.el).classList.toggle('on', clkOn);
       if (b.type === 'recorder') $('.rec', b.el).classList.toggle('loop', d.loop);
     }
