@@ -293,7 +293,8 @@ class Rhythm {
   }
   process(inA, inS, mic, c){
     this.outPulse = 0; this.hitAge++; this.loopAge++; this.pingAge++;
-    const t = this.rx.step(inS > 0.5, 1);
+    // synced: the ЧАСТО wing multiplies the incoming tempo ×1/×2/×3/×4 (extra steps between sync pulses)
+    const t = this.rx.step(inS > 0.5, this.mult || 1);
     let tick = false;
     if (this.rx.locked){ this.master = false; tick = t; }
     else {
@@ -472,6 +473,7 @@ class Rack extends AudioWorkletProcessor {
       case 'loop': if (n && n.eng.toggleLoop) n.eng.toggleLoop(); break;
       case 'vol': this.roomVol = m.room; this.spkVol = m.spk; break;
       case 'glitch': if (n) n.gx = m.v; break;
+      case 'mult': if (n) n.eng.mult = m.v; break;
     }
   }
   rebuild(){
@@ -630,7 +632,7 @@ function readout(b, set, i, v){
     return Math.round(v.A[2] * 100) + '%';
   }
   if (b.type === 'rhythm'){
-    if (i === 0) return s ? 'синхро · 1 имп = 1 шаг' : v.A[0].toFixed(1) + ' шаг/с';
+    if (i === 0) return s ? 'синхро ×' + (b.mult || 1) : v.A[0].toFixed(1) + ' шаг/с';
     if (i === 1) return Math.round(v.A[1]) + ' Гц';
     return v.A[2] > 0.01 ? 'мутация ' + Math.round(v.A[2] * 90) + '%' : 'замер';
   }
@@ -924,6 +926,7 @@ function refreshZones(b){
 function targetOf(b, i){ return Math.max(b.wheel[i], b.down[i] ? b.press[i] : 0); }
 
 // touch physics: target = finger amount (wheel or held pointer); first-order "rubber" lag
+const multOf = t => t < 0.12 ? 1 : t < 0.4 ? 2 : t < 0.7 ? 3 : 4;
 function stepTouch(b, dt){
   let changed = false;
   for (let i = 0; i < 3; i++){
@@ -935,6 +938,10 @@ function stepTouch(b, dt){
   const send = (set, i, v) => {
     if (Math.abs(v - b[set][i]) > 1e-4 * (1 + Math.abs(v))){ b[set][i] = v; post({t: 'zone', id: b.id, set, i, v}); changed = true; }
   };
+  if (b.type === 'rhythm'){
+    const mu = multOf(b.T[0]);
+    if (mu !== b.mult){ b.mult = mu; post({t: 'mult', id: b.id, v: mu}); }
+  }
   if (PARAMS[b.type]){
     const p = PARAMS[b.type](b);
     for (let i = 0; i < 3; i++){ send('A', i, p.A[i]); send('B', i, p.B[i]); }
@@ -1059,6 +1066,7 @@ function sendAdd(b){
   post({t: 'add', id: b.id, type: b.type});
   for (const set of ['A', 'B']) b[set].forEach((v, i) => post({t: 'zone', id: b.id, set, i, v}));
   if (b.type === 'recorder') post({t: 'src', id: b.id, src: b.src});
+  if (b.type === 'rhythm') post({t: 'mult', id: b.id, v: b.mult || 1});
   sendEnv(b);
 }
 function panOf(b){ const cx = b.x + 110; return clamp(cx / Math.max(600, world.clientWidth) * 2 - 1, -0.9, 0.9); }
